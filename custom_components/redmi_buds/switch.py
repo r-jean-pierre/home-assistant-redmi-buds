@@ -4,6 +4,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
 from .entity import BudsEntity
 from .mma.model import CONFIG_LATENCY
 
@@ -34,7 +35,7 @@ class LatencySwitch(BudsEntity, SwitchEntity):
         )
         if snapshot.latency != enabled:
             raise HomeAssistantError(
-                "The readback differs from the requested low-latency setting"
+                translation_domain=DOMAIN, translation_key="latency_mismatch"
             )
 
     async def async_turn_on(self, **kwargs) -> None:

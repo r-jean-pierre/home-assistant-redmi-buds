@@ -3,6 +3,7 @@
 from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
 from .entity import BudsEntity
 
 PARALLEL_UPDATES = 0
@@ -24,5 +25,5 @@ class RefreshButton(BudsEntity, ButtonEntity):
         await self.coordinator.async_request_refresh()
         if not self.coordinator.last_update_success:
             raise HomeAssistantError(
-                "Cannot refresh the earbuds; wake them and check the Bluetooth connection"
+                translation_domain=DOMAIN, translation_key="refresh_failed"
             )

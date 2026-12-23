@@ -1,4 +1,48 @@
 {
+  "exceptions": {
+    "communication_failed": {
+      "message": "Impossible de communiquer avec les écouteurs. Réveillez-les et vérifiez la connexion Bluetooth."
+    },
+    "transport_unavailable": {
+      "message": "La connexion Bluetooth requise est indisponible sur ce système."
+    },
+    "compatibility_unconfirmed": {
+      "message": "Impossible de confirmer que ces écouteurs sont compatibles."
+    },
+    "invalid_device_information": {
+      "message": "Impossible de modifier ce réglage. Les informations renvoyées par les écouteurs sont incomplètes ou invalides."
+    },
+    "refresh_failed": {
+      "message": "Impossible d’actualiser les écouteurs. Réveillez-les et vérifiez la connexion Bluetooth."
+    },
+    "integration_stopped": {
+      "message": "L’intégration est arrêtée."
+    },
+    "command_rejected": {
+      "message": "Les écouteurs ont refusé la commande."
+    },
+    "write_unconfirmed": {
+      "message": "La modification a peut-être été appliquée. Actualisez l’état des écouteurs avant de réessayer."
+    },
+    "equalizer_read_only": {
+      "message": "Ce réglage de l’égaliseur est en lecture seule."
+    },
+    "gesture_read_only": {
+      "message": "Cette action gestuelle est en lecture seule."
+    },
+    "equalizer_mismatch": {
+      "message": "Le réglage de l’égaliseur renvoyé par les écouteurs diffère de celui demandé."
+    },
+    "gesture_mismatch": {
+      "message": "L’action renvoyée par les écouteurs diffère de celle demandée."
+    },
+    "latency_mismatch": {
+      "message": "L’état du mode faible latence renvoyé par les écouteurs diffère de celui demandé."
+    },
+    "change_not_supported": {
+      "message": "Cette modification n’est pas prise en charge."
+    }
+  },
   "config": {
     "step": {
       "user": {
