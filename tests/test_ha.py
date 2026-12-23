@@ -77,7 +77,9 @@ async def test_setup_manual_refresh_entities_and_unload(hass, client):
     entry = await setup(hass, client)
     client.read.assert_not_called()
     assert hass.states.get(eid(hass, "sensor", "battery_left")).state == "unavailable"
-    assert hass.states.get(eid(hass, "button", "refresh")).state != "unavailable"
+    refresh = hass.states.get(eid(hass, "button", "refresh"))
+    assert refresh.state != "unavailable"
+    assert "device_class" not in refresh.attributes
     await hass.services.async_call(
         "button", "press", {"entity_id": eid(hass, "button", "refresh")}, blocking=True
     )
