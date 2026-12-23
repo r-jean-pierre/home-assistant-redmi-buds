@@ -4,6 +4,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
 from .entity import BudsEntity
 from .mma.model import (
     ACTIONS,
@@ -58,13 +59,15 @@ class EqualizerSelect(BudsEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         if option not in EQ_PROFILES:
-            raise HomeAssistantError("This EQ value is read-only")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="equalizer_read_only"
+            )
         snapshot = await self.coordinator.async_write(
             "set_config", CONFIG_EQ, EQ_PROFILES[option]
         )
         if snapshot.equalizer != EQ_PROFILES[option]:
             raise HomeAssistantError(
-                "The readback differs from the requested equalizer"
+                translation_domain=DOMAIN, translation_key="equalizer_mismatch"
             )
 
 
@@ -103,7 +106,9 @@ class GestureSelect(BudsEntity, SelectEntity):
             option not in ACTIONS
             or ACTIONS[option] not in WRITABLE_ACTIONS[self.gesture]
         ):
-            raise HomeAssistantError("This gesture action is read-only")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="gesture_read_only"
+            )
         snapshot = await self.coordinator.async_write(
             "set_gesture", self.gesture, self.index, ACTIONS[option]
         )
@@ -111,4 +116,6 @@ class GestureSelect(BudsEntity, SelectEntity):
             snapshot.gestures.get(self.gesture, (None, None))[self.index]
             != ACTIONS[option]
         ):
-            raise HomeAssistantError("The readback differs from the requested gesture")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="gesture_mismatch"
+            )

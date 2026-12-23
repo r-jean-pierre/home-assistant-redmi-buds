@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.data_entry_flow import FlowManagerIndexView
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -28,9 +29,13 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.redmi_buds.mma.bluez import DiscoveryUnavailable, PairedDevice
 from custom_components.redmi_buds.mma.client import BudsClient
 from custom_components.redmi_buds.mma.protocol import (
+    BudsError,
     ConnectionError,
     DeviceRejected,
     IncompatibleDevice,
+    ProtocolError,
+    RequestTimeout,
+    UnsupportedTransport,
     WriteUnconfirmed,
 )
 
@@ -106,7 +111,17 @@ async def test_offline_refresh_preserves_timestamp_marks_states_unavailable(
     await coordinator.async_refresh()
     timestamp = hass.states.get(eid(hass, "sensor", "last_read")).state
     client.read.side_effect = ConnectionError("offline")
-    await coordinator.async_refresh()
+    client.read.reset_mock()
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": eid(hass, "button", "refresh")},
+            blocking=True,
+        )
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == "refresh_failed"
+    client.read.assert_called_once()
     assert hass.states.get(eid(hass, "sensor", "battery_left")).state == "unavailable"
     assert hass.states.get(eid(hass, "sensor", "last_read")).state == timestamp
     assert hass.states.get(eid(hass, "button", "refresh")).state != "unavailable"
@@ -162,30 +177,68 @@ async def test_writes_publish_full_readback_and_mismatch(hass, client, snapshot)
     )
     client.set_config.assert_called_with(0x2F, 0)
     assert hass.states.get(eid(hass, "select", "equalizer")).state == "balanced"
-    with pytest.raises(HomeAssistantError, match="readback differs"):
+    with pytest.raises(HomeAssistantError) as error:
         await hass.services.async_call(
             "select",
             "select_option",
             {"entity_id": eid(hass, "select", "equalizer"), "option": "voice"},
             blocking=True,
         )
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == "equalizer_mismatch"
 
 
 @pytest.mark.parametrize(
-    ("failure", "battery_state", "latency_state"),
+    ("failure", "translation_key", "battery_state", "latency_state"),
     [
-        (DeviceRejected("Change rejected"), "100", "on"),
-        (ValueError("Unsupported change"), "100", "on"),
+        (DeviceRejected("Change rejected"), "command_rejected", "100", "on"),
+        (ValueError("Unsupported change"), "change_not_supported", "100", "on"),
         (
             WriteUnconfirmed("Change could not be confirmed"),
+            "write_unconfirmed",
             "unavailable",
             "unavailable",
         ),
-        (ConnectionError("Connection lost"), "unavailable", "unavailable"),
+        (
+            ConnectionError("Connection lost"),
+            "communication_failed",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            RequestTimeout("Response timed out"),
+            "communication_failed",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            UnsupportedTransport("No RFCOMM"),
+            "transport_unavailable",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            IncompatibleDevice("Unknown model"),
+            "compatibility_unconfirmed",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            ProtocolError("Incomplete gesture"),
+            "invalid_device_information",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            BudsError("private technical details"),
+            "communication_failed",
+            "unavailable",
+            "unavailable",
+        ),
     ],
 )
 async def test_failed_write_preserves_readings_only_if_rejected(
-    hass, client, failure, battery_state, latency_state
+    hass, client, failure, translation_key, battery_state, latency_state
 ):
     entry = await setup(hass, client)
     await entry.runtime_data.async_refresh()
@@ -194,15 +247,114 @@ async def test_failed_write_preserves_readings_only_if_rejected(
     latency = eid(hass, "switch", "low_latency")
     client.set_config.side_effect = failure
 
-    with pytest.raises(HomeAssistantError, match=str(failure)):
+    with pytest.raises(HomeAssistantError) as error:
         await hass.services.async_call(
             "switch", "turn_off", {"entity_id": latency}, blocking=True
         )
 
+    assert error.value.__cause__ is failure
+    assert error.value.translation_key == translation_key
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.generate_message
+    if battery_state == "unavailable":
+        last_error = entry.runtime_data.last_exception
+        assert last_error.translation_domain == DOMAIN
+        assert last_error.translation_key == translation_key
+        assert last_error.generate_message
     client.set_config.assert_called_once()
     assert hass.states.get(eid(hass, "sensor", "battery_left")).state == battery_state
     assert hass.states.get(latency).state == latency_state
     assert hass.states.get(last_read).state == timestamp
+
+
+async def test_stopped_coordinator_rejects_write_without_running_client(hass, client):
+    entry = await setup(hass, client)
+    coordinator = entry.runtime_data
+    await coordinator.async_stop()
+
+    with pytest.raises(HomeAssistantError) as error:
+        await coordinator.async_write("set_config", 0x2F, 0)
+
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == "integration_stopped"
+    client.set_config.assert_not_called()
+
+
+async def test_read_only_options_do_not_write(hass, client):
+    from custom_components.redmi_buds.select import EqualizerSelect, GestureSelect
+
+    entry = await setup(hass, client)
+    coordinator = entry.runtime_data
+    equalizer = EqualizerSelect(coordinator)
+    gesture = GestureSelect(coordinator, "long", "left", 0)
+
+    with pytest.raises(HomeAssistantError) as eq_error:
+        await equalizer.async_select_option("code_ff")
+    with pytest.raises(HomeAssistantError) as gesture_error:
+        await gesture.async_select_option("volume_up")
+
+    assert eq_error.value.translation_domain == DOMAIN
+    assert eq_error.value.translation_key == "equalizer_read_only"
+    assert gesture_error.value.translation_domain == DOMAIN
+    assert gesture_error.value.translation_key == "gesture_read_only"
+    client.set_config.assert_not_called()
+    client.set_gesture.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("platform", "key", "service", "args", "translation_key", "client_method"),
+    [
+        ("switch", "low_latency", "turn_off", {}, "latency_mismatch", "set_config"),
+        (
+            "select",
+            "gesture_long_left",
+            "select_option",
+            {"option": "none"},
+            "gesture_mismatch",
+            "set_gesture",
+        ),
+    ],
+)
+async def test_write_mismatch_publishes_readback_without_resending(
+    hass, client, platform, key, service, args, translation_key, client_method
+):
+    entry = await setup(hass, client)
+    await entry.runtime_data.async_refresh()
+    entity_id = eid(hass, platform, key)
+    before = hass.states.get(entity_id).state
+
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(
+            platform, service, {"entity_id": entity_id, **args}, blocking=True
+        )
+
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == translation_key
+    getattr(client, client_method).assert_called_once()
+    assert hass.states.get(entity_id).state == before
+
+
+@pytest.mark.parametrize(
+    ("language", "message"),
+    [
+        (
+            "en",
+            "The change may have been applied. Refresh the earbuds’ status before trying again.",
+        ),
+        (
+            "fr",
+            "La modification a peut-être été appliquée. Actualisez l’état des écouteurs avant de réessayer.",
+        ),
+    ],
+)
+async def test_action_error_translations_are_loaded(hass, client, language, message):
+    await setup(hass, client)
+    translations = await async_get_translations(
+        hass, language, "exceptions", integrations={DOMAIN}
+    )
+    assert translations[f"component.{DOMAIN}.exceptions.write_unconfirmed.message"] == (
+        message
+    )
 
 
 async def test_long_press_controls_and_coupled_readback(hass, client, snapshot):

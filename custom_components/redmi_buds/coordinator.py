@@ -14,7 +14,13 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import CONF_ADDRESS, CONF_INTERVAL, DOMAIN
 from .mma import BudsClient, BudsError, Snapshot
-from .mma.protocol import DeviceRejected
+from .mma.protocol import (
+    DeviceRejected,
+    IncompatibleDevice,
+    ProtocolError,
+    UnsupportedTransport,
+    WriteUnconfirmed,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,16 +73,38 @@ class BudsCoordinator(DataUpdateCoordinator[Snapshot | None]):
     async def async_write(self, method: str, *args) -> Snapshot:
         async with self._io_lock:
             if self.stopped:
-                raise HomeAssistantError("Integration is stopped")
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="integration_stopped"
+                )
             try:
                 snapshot = await self.hass.async_add_executor_job(
                     getattr(self.client, method), *args
                 )
-            except (DeviceRejected, ValueError) as err:
-                raise HomeAssistantError(str(err)) from err
+            except DeviceRejected as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="command_rejected"
+                ) from err
+            except ValueError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="change_not_supported"
+                ) from err
             except BudsError as err:
-                self.async_set_update_error(UpdateFailed(str(err)))
-                raise HomeAssistantError(str(err)) from err
+                if isinstance(err, WriteUnconfirmed):
+                    key = "write_unconfirmed"
+                elif isinstance(err, UnsupportedTransport):
+                    key = "transport_unavailable"
+                elif isinstance(err, IncompatibleDevice):
+                    key = "compatibility_unconfirmed"
+                elif isinstance(err, ProtocolError):
+                    key = "invalid_device_information"
+                else:
+                    key = "communication_failed"
+                self.async_set_update_error(
+                    UpdateFailed(translation_domain=DOMAIN, translation_key=key)
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key=key
+                ) from err
             self.last_success = snapshot.observed_at
             self._update_device_metadata(snapshot)
             self.async_set_updated_data(snapshot)

@@ -1,4 +1,48 @@
 {
+  "exceptions": {
+    "communication_failed": {
+      "message": "Unable to communicate with the earbuds. Wake them up and check the Bluetooth connection."
+    },
+    "transport_unavailable": {
+      "message": "The required Bluetooth connection is unavailable on this system."
+    },
+    "compatibility_unconfirmed": {
+      "message": "Unable to confirm that these earbuds are compatible."
+    },
+    "invalid_device_information": {
+      "message": "Unable to change this setting. The information returned by the earbuds is incomplete or invalid."
+    },
+    "refresh_failed": {
+      "message": "Unable to refresh the earbuds. Wake them up and check the Bluetooth connection."
+    },
+    "integration_stopped": {
+      "message": "The integration is stopped."
+    },
+    "command_rejected": {
+      "message": "The earbuds rejected the command."
+    },
+    "write_unconfirmed": {
+      "message": "The change may have been applied. Refresh the earbuds’ status before trying again."
+    },
+    "equalizer_read_only": {
+      "message": "This equalizer setting is read-only."
+    },
+    "gesture_read_only": {
+      "message": "This gesture action is read-only."
+    },
+    "equalizer_mismatch": {
+      "message": "The equalizer setting reported by the earbuds differs from the requested setting."
+    },
+    "gesture_mismatch": {
+      "message": "The gesture action reported by the earbuds differs from the requested action."
+    },
+    "latency_mismatch": {
+      "message": "The low-latency state reported by the earbuds differs from the requested state."
+    },
+    "change_not_supported": {
+      "message": "This change is not supported."
+    }
+  },
   "config": {
     "step": {
       "user": {
