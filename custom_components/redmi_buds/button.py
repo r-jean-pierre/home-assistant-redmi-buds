@@ -1,6 +1,6 @@
 """A refresh button remains available while the earbuds are asleep."""
 
-from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
+from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 
 from .entity import BudsEntity
@@ -13,8 +13,6 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 
 
 class RefreshButton(BudsEntity, ButtonEntity):
-    _attr_device_class = ButtonDeviceClass.UPDATE
-
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, "refresh")
 
