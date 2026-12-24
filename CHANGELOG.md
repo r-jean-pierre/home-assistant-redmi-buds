@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5 — 2026-12-24
+
+- Correct the Refresh button icon and device classification in Home Assistant.
+- Translate action errors into English and French, including guidance when a
+  setting change cannot be confirmed.
+- Translate known read-only long-press actions reported by the earbuds.
+- Correct image references and document how to distinguish multiple pairs.
+- Migrate recent compatibility testing to the official Home Assistant test
+  harness for 2026.12.3 while retaining the 2026.1.0 test environment.
+
 ## 0.1.4 — 2026-11-28
 
 - Keep the last available readings when a settings change is rejected.
