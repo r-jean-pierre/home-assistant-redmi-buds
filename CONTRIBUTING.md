@@ -9,7 +9,8 @@ vulnerabilities as described in [SECURITY.md](SECURITY.md).
 Use Python 3.14 and install the test dependencies:
 
 ```bash
-python -m pip install -r requirements_test.txt
+python -m pip install -r requirements_test.txt "pytest-homeassistant[bluetooth]"
+python -m pip check
 python -m pytest -q
 ```
 

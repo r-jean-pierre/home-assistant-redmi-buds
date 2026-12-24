@@ -4,8 +4,8 @@
 
 | CI job | Python | Home Assistant | Test harness |
 | --- | --- | --- | --- |
-| Minimum Home Assistant compatibility | 3.13 | 2026.1.0 | 0.13.305 |
-| Tests and coverage | 3.14 | 2026.10.4 | 0.13.375 |
+| Minimum Home Assistant compatibility | 3.13 | 2026.1.0 | `pytest-homeassistant-custom-component==0.13.305` |
+| Tests and coverage | 3.14 (3.14.2 or newer) | 2026.12.3 | `pytest-homeassistant[bluetooth]==2026.12.3` |
 
 The same suite runs in both jobs. The recent job uses the versions pinned in
 `requirements_test.txt` and measures branch coverage. Bluetooth sockets and
@@ -13,14 +13,19 @@ earphones are simulated; the minimum job does not verify a physical Bluetooth se
 
 ## Run checks
 
-With Python 3.14, from the repository root:
+With Python 3.14.2 or newer in a fresh Python 3.14 environment, run from the
+repository root:
 
 ```bash
-python -m pip install -r requirements_test.txt
+python -m pip install -r requirements_test.txt "pytest-homeassistant[bluetooth]"
+python -m pip check
 python -m pytest -q --cov --cov-report=term-missing
 python -m ruff check .
 python -m ruff format --check .
 ```
+
+The Bluetooth extra supplies the official harness's Bluetooth fixtures.
+Use a separate environment for the minimum Home Assistant job.
 
 The standalone protocol, client and discovery tests run without Home
 Assistant. CI also checks that the Bluetooth probe starts on Python 3.12:

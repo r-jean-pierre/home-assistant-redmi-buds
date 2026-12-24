@@ -21,10 +21,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.data_entry_flow import FlowManagerIndexView
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.redmi_buds.mma.bluez import DiscoveryUnavailable, PairedDevice
 from custom_components.redmi_buds.mma.client import BudsClient
@@ -39,6 +35,7 @@ from custom_components.redmi_buds.mma.protocol import (
     WriteUnconfirmed,
 )
 
+from .ha_test_support import MockConfigEntry, async_fire_time_changed
 from .support import ADDRESS, FakeSocket
 
 DOMAIN = "redmi_buds"

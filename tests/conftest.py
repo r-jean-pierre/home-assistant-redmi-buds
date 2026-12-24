@@ -1,9 +1,11 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockModule, mock_integration
 
-pytest_plugins = ["pytest_homeassistant_custom_component"]
+from .ha_test_support import USING_OFFICIAL_HARNESS, MockModule, mock_integration
+
+if not USING_OFFICIAL_HARNESS:
+    pytest_plugins = ["pytest_homeassistant_custom_component"]
 
 
 @pytest.fixture(autouse=True)
