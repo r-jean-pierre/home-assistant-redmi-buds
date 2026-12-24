@@ -357,6 +357,46 @@ async def test_action_error_translations_are_loaded(hass, client, language, mess
     )
 
 
+async def test_reported_read_only_long_press_actions(hass, client, snapshot):
+    gestures = {**snapshot.gestures, 3: (4, 0xFF)}
+    client.read.return_value = replace(snapshot, gestures=gestures)
+    entry = await setup(hass, client)
+    await entry.runtime_data.async_refresh()
+
+    for side, option in (("left", "volume_up"), ("right", "code_ff")):
+        entity_id = eid(hass, "select", f"gesture_long_{side}")
+        state = hass.states.get(entity_id)
+        assert state.state == option
+        assert state.attributes["options"] == [
+            "none",
+            "voice_assistant",
+            "take_photo",
+            option,
+        ]
+        with pytest.raises(HomeAssistantError) as error:
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": entity_id, "option": option},
+                blocking=True,
+            )
+        assert error.value.translation_domain == DOMAIN
+        assert error.value.translation_key == "gesture_read_only"
+        assert hass.states.get(entity_id).state == option
+
+    client.set_gesture.assert_not_called()
+    client.set_config.assert_not_called()
+
+    for language, label in (("en", "Volume up"), ("fr", "Volume +")):
+        translations = await async_get_translations(
+            hass, language, "entity", integrations={DOMAIN}
+        )
+        for side in ("left", "right"):
+            prefix = f"component.{DOMAIN}.entity.select.gesture_long_{side}.state"
+            assert translations[f"{prefix}.volume_up"] == label
+            assert f"{prefix}.code_ff" not in translations
+
+
 async def test_long_press_controls_and_coupled_readback(hass, client, snapshot):
     gestures = {**snapshot.gestures, 4: (5, 4), 3: (0, 8)}
     client.read.return_value = replace(snapshot, gestures=gestures)
