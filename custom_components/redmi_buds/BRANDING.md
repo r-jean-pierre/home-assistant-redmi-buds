@@ -2,14 +2,15 @@
 
 Product image source: [MiStore Sweden](https://mistore.se/cdn/shop/files/REDMI_Buds_6_Play_1.png?v=1791536336&width=1200).
 
-Original file: `assets/REDMI_Buds_6_Play_1.webp`, 1200 × 1200 transparent PNG.
-SHA-256: `2306e5d0eee31635a20984ba0e4c23f791915871da60a6cbbd2dc11b2a8aa763`.
+Repository copy: [`assets/REDMI_Buds_6_Play.webp`](../../assets/REDMI_Buds_6_Play.webp),
+1200 × 1200 WebP with transparency.
+SHA-256 of the repository copy: `d0aedf25ad46b9af06983b70a5c9f492389ca659e0f37724b902c208b6128124`.
 
 The transparent margins were cropped, then the image was resized proportionally
 and centered on a transparent square:
 
-- `brand/icon.png`: 256 × 256.
-- `brand/icon@2x.png`: 512 × 512.
+- [`brand/icon.png`](brand/icon.png): 256 × 256 PNG with transparency.
+- [`brand/icon@2x.png`](brand/icon@2x.png): 512 × 512 PNG with transparency.
 
 Home Assistant also uses this icon as the logo fallback. The images are bundled
 with the integration and do not require a runtime download.
