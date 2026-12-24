@@ -57,6 +57,9 @@ Manual Bluetooth address entry is available if the earphones are missing from
 the list. The integration verifies the model when connecting. Pairing and
 troubleshooting instructions are available in the [user guide](DOCS.md).
 
+If you use multiple pairs of Redmi Buds 6 Play, you can rename
+each device in Home Assistant to easily tell them apart.
+
 ## Refreshing
 
 Refreshing is **manual by default**. In the integration options, choose `0`

@@ -15,10 +15,12 @@ The integration implements the MMA protocol over Bluetooth RFCOMM.
 - [TWS-Pods-PC](https://github.com/Zhaoyi-ya/TWS-Pods-PC/blob/main/xiaomi/PROTOCOL.md):
   protocol documentation; no code from this project is included.
 
-## Photo produit
+## Product image
 
-`assets/REDMI_Buds_6_Play_1.webp`, `custom_components/redmi_buds/brand/icon.png`
-and `icon@2x.png` originate from the MiStore Sweden product image.
+The [repository copy](assets/REDMI_Buds_6_Play.webp) and the bundled icons
+[`icon.png`](custom_components/redmi_buds/brand/icon.png) and
+[`icon@2x.png`](custom_components/redmi_buds/brand/icon@2x.png) originate
+from the MiStore Sweden product image.
 See [BRANDING.md](custom_components/redmi_buds/BRANDING.md) for the source,
 checksum and modifications. The image and its derivatives are not covered
 by the code’s MIT license. The source does not specify an image license.

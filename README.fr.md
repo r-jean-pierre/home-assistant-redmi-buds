@@ -58,6 +58,10 @@ La saisie manuelle de l’adresse Bluetooth reste disponible si les écouteurs
 ne figurent pas dans la liste. L’intégration vérifie le modèle à la connexion.
 L’appairage initial et le dépannage sont décrits dans le [guide](DOCS.md).
 
+Si vous utilisez plusieurs paires de Redmi Buds 6 Play, vous pouvez
+renommer chaque appareil dans Home Assistant pour les distinguer
+facilement.
+
 ## Actualisation
 
 L’actualisation est **manuelle par défaut**. Dans les options de l’intégration,
@@ -79,6 +83,8 @@ Il n’est pas nécessaire de supprimer l’intégration ni de la configurer à 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tests et limites de validation](docs/VALIDATION.md)
 - [Changelog](CHANGELOG.md)
+- [Contribuer](CONTRIBUTING.md)
+- [Politique de sécurité](SECURITY.md)
 
 Code sous [licence MIT](LICENSE). Les attributions des ressources tierces
 figurent dans [NOTICE.md](NOTICE.md). Projet indépendant de Xiaomi.
