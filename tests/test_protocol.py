@@ -99,6 +99,10 @@ class ProtocolTests(unittest.TestCase):
             self.assertIsNone(battery(raw).level)
             self.assertIsNone(battery(raw).charging)
         self.assertEqual(battery(1).level, 1)
+        result = battery(0x81)
+        self.assertEqual(result.raw, 0x81)
+        self.assertEqual(result.level, 1)
+        self.assertIs(result.charging, True)
 
     def test_unknown_blocks_and_typed_gestures(self):
         self.assertEqual(decode_info(INFO + b"\x03\x99\x12\x34").pid, 0x509B)
