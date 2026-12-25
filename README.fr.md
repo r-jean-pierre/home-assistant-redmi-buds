@@ -19,6 +19,8 @@ configuration dans l’interface et traductions en français et en anglais.
 Les réglages de gestes modifient les actions des écouteurs. Ils ne génèrent
 pas d’événements d’appui utilisables dans les automatisations Home Assistant.
 
+**Faible latence :** sur les Redmi Buds 6 Play équipés du firmware 2.0.2.2, le mode faible latence peut se désactiver après la fermeture du boîtier de charge. Il peut être nécessaire de le réactiver à chaque utilisation.
+
 ## Aperçu
 
 ![Redmi Buds 6 Play device page in Home Assistant](docs/images/home-assistant-device.webp)

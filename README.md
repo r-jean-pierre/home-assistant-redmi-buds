@@ -19,6 +19,8 @@ French translations.
 Gesture settings configure the earphones’ actions. They do not produce
 physical tap events for Home Assistant automations.
 
+**Low latency:** On Redmi Buds 6 Play running firmware 2.0.2.2, low latency mode may turn off after closing the charging case. You may need to enable it again each time you use the earbuds.
+
 ## Preview
 
 ![Redmi Buds 6 Play device page in Home Assistant](docs/images/home-assistant-device.webp)
