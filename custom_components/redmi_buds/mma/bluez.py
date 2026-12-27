@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class DiscoveryUnavailable(Exception):
@@ -68,6 +71,7 @@ async def async_list_paired_devices() -> list[PairedDevice]:
         TypeError,
         AttributeError,
     ) as err:
+        _LOGGER.debug("Paired-device discovery failed: %s", type(err).__name__)
         raise DiscoveryUnavailable(
             "Cannot read local paired Bluetooth devices"
         ) from err

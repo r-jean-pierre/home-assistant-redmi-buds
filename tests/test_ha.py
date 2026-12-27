@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import threading
 from dataclasses import replace
 from datetime import timedelta
@@ -868,3 +869,53 @@ async def test_bluez_reader_uses_managed_objects_and_handles_failure(fails):
         else:
             assert (await async_list_paired_devices())[0].address == ADDRESS
     getter.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError("SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"),
+        PermissionError("SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"),
+    ],
+)
+async def test_bluez_discovery_failure_logs_only_exception_type(error, caplog):
+    from custom_components.redmi_buds.mma.bluez import async_list_paired_devices
+
+    logger_name = "custom_components.redmi_buds.mma.bluez"
+    with (
+        patch(
+            "bluetooth_adapters.dbus.get_dbus_managed_objects",
+            AsyncMock(side_effect=error),
+        ),
+        caplog.at_level(logging.DEBUG, logger=logger_name),
+    ):
+        with pytest.raises(DiscoveryUnavailable) as exc_info:
+            await async_list_paired_devices()
+    assert exc_info.value.__cause__ is error
+    records = [r for r in caplog.records if r.name == logger_name]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.DEBUG
+    assert record.getMessage() == (
+        f"Paired-device discovery failed: {type(error).__name__}"
+    )
+    assert record.exc_info is None
+    assert record.stack_info is None
+
+
+async def test_bluez_discovery_success_logs_nothing(caplog):
+    from custom_components.redmi_buds.mma.bluez import async_list_paired_devices
+
+    props = {"Paired": True, "Address": ADDRESS, "Name": "Redmi Buds 6 Play"}
+    logger_name = "custom_components.redmi_buds.mma.bluez"
+    with (
+        patch(
+            "bluetooth_adapters.dbus.get_dbus_managed_objects",
+            AsyncMock(
+                return_value={"/org/bluez/hci0/dev_1": {"org.bluez.Device1": props}}
+            ),
+        ),
+        caplog.at_level(logging.DEBUG, logger=logger_name),
+    ):
+        assert (await async_list_paired_devices())[0].address == ADDRESS
+    assert [r for r in caplog.records if r.name == logger_name] == []
