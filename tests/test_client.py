@@ -1,4 +1,3 @@
-import socket
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -152,9 +151,9 @@ class ClientTests(unittest.TestCase):
                     if self.failure == "ack_lost":
                         self.pending.clear()
                     elif self.failure == "write_send_timeout":
-                        raise socket.timeout("Write send timed out")
+                        raise TimeoutError("Write send timed out")
                 if not frame.is_request and self.failure == "reply_send_timeout":
-                    raise socket.timeout("Notification reply timed out")
+                    raise TimeoutError("Notification reply timed out")
 
         for failure, cause in (
             ("ack_lost", ConnectionError),
@@ -244,7 +243,7 @@ class ClientTests(unittest.TestCase):
     def test_read_send_timeout_closes_socket(self):
         class SendTimeoutSocket(FakeSocket):
             def sendall(self, data):
-                raise socket.timeout("Read send timed out")
+                raise TimeoutError("Read send timed out")
 
         sock = SendTimeoutSocket()
         with self.assertRaises(RequestTimeout):
@@ -309,7 +308,7 @@ class ClientTests(unittest.TestCase):
                 pass
 
             def recv(self, size):
-                raise socket.timeout
+                raise TimeoutError
 
         ticks = iter(range(100))
         with self.assertRaises(RequestTimeout):

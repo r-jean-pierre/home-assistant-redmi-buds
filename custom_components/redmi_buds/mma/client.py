@@ -64,7 +64,7 @@ class Session:
     def _send(self, data: bytes) -> None:
         try:
             self.socket.sendall(data)
-        except socket.timeout as err:
+        except TimeoutError as err:
             raise RequestTimeout("MMA send deadline elapsed") from err
 
     def request(self, opcode: int, payload: bytes) -> bytes:
@@ -82,7 +82,7 @@ class Session:
             self.socket.settimeout(min(1, remaining))
             try:
                 chunk = self.socket.recv(4096)
-            except socket.timeout:
+            except TimeoutError:
                 continue
             if not chunk:
                 raise ConnectionError("RFCOMM stream closed before a matching response")
