@@ -351,9 +351,11 @@ class ClientTests(unittest.TestCase):
 class TransportAndConfigGuardTests(unittest.TestCase):
     @contextlib.contextmanager
     def without_bluetooth(self, *fields):
-        saved = {field: getattr(socket, field) for field in fields}
+        saved = {}
         for field in fields:
-            delattr(socket, field)
+            if hasattr(socket, field):
+                saved[field] = getattr(socket, field)
+                delattr(socket, field)
         try:
             yield
         finally:
@@ -372,11 +374,13 @@ class TransportAndConfigGuardTests(unittest.TestCase):
 
     def test_rfcomm_socket_uses_rfcomm_constructor(self):
         created = Mock()
-        with patch.object(socket, "socket", return_value=created) as factory:
+        with (
+            patch.object(socket, "AF_BLUETOOTH", 31, create=True),
+            patch.object(socket, "BTPROTO_RFCOMM", 3, create=True),
+            patch.object(socket, "socket", return_value=created) as factory,
+        ):
             self.assertIs(rfcomm_socket(), created)
-        factory.assert_called_once_with(
-            socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
-        )
+        factory.assert_called_once_with(31, socket.SOCK_STREAM, 3)
 
     def test_socket_factory_oserror_becomes_chained_connection_error(self):
         cause = OSError("factory failed")
