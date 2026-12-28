@@ -12,6 +12,7 @@ from custom_components.redmi_buds.mma.protocol import (
     ConnectionError,
     DeviceRejected,
     IncompatibleDevice,
+    ProtocolError,
     RequestTimeout,
     StreamParser,
     WriteUnconfirmed,
@@ -315,3 +316,30 @@ class ClientTests(unittest.TestCase):
             Session(NoResponse(), lambda: 1, clock=lambda: next(ticks)).request(
                 2, b"\xff" * 4
             )
+
+    def test_set_gesture_rejects_unreported_gesture_without_writing(self):
+        sock = FakeSocket()
+        sock.config[2] = b"\x01\x01\x02"
+        with self.assertRaisesRegex(ProtocolError, "Requested gesture is not reported"):
+            self.client(sock).set_gesture(4, 0, 1)
+        self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+        self.assertEqual(sock.config[2], b"\x01\x01\x02")
+        self.assertTrue(sock.closed)
+
+    def test_set_gesture_rejects_unknown_opposite_action_without_writing(self):
+        for side, config in (
+            (0, b"\x01\x01\xff"),
+            (1, b"\x01\xff\x01"),
+            (0, b"\x01\x01\x06"),
+            (1, b"\x01\x06\x01"),
+        ):
+            with self.subTest(side=side, config=config.hex()):
+                sock = FakeSocket()
+                sock.config[2] = config
+                with self.assertRaisesRegex(
+                    ProtocolError, "Cannot safely preserve the opposite-side gesture"
+                ):
+                    self.client(sock).set_gesture(1, side, 2)
+                self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+                self.assertEqual(sock.config[2], config)
+                self.assertTrue(sock.closed)
