@@ -1,9 +1,11 @@
+import contextlib
+import socket
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from custom_components.redmi_buds.mma.client import BudsClient, Session
+from custom_components.redmi_buds.mma.client import BudsClient, Session, rfcomm_socket
 from custom_components.redmi_buds.mma.connection import InvalidAddress, InvalidChannel
 from custom_components.redmi_buds.mma.protocol import (
     GET_CONFIG,
@@ -15,6 +17,7 @@ from custom_components.redmi_buds.mma.protocol import (
     ProtocolError,
     RequestTimeout,
     StreamParser,
+    UnsupportedTransport,
     WriteUnconfirmed,
 )
 
@@ -343,3 +346,104 @@ class ClientTests(unittest.TestCase):
                 self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
                 self.assertEqual(sock.config[2], config)
                 self.assertTrue(sock.closed)
+
+
+class TransportAndConfigGuardTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def without_bluetooth(self, *fields):
+        saved = {field: getattr(socket, field) for field in fields}
+        for field in fields:
+            delattr(socket, field)
+        try:
+            yield
+        finally:
+            for field, value in saved.items():
+                setattr(socket, field, value)
+
+    def test_rfcomm_socket_rejects_missing_af_bluetooth(self):
+        with self.without_bluetooth("AF_BLUETOOTH"):
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+
+    def test_rfcomm_socket_rejects_missing_btproto_rfcomm(self):
+        with self.without_bluetooth("BTPROTO_RFCOMM"):
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+
+    def test_rfcomm_socket_uses_rfcomm_constructor(self):
+        created = Mock()
+        with patch.object(socket, "socket", return_value=created) as factory:
+            self.assertIs(rfcomm_socket(), created)
+        factory.assert_called_once_with(
+            socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
+        )
+
+    def test_socket_factory_oserror_becomes_chained_connection_error(self):
+        cause = OSError("factory failed")
+        factory = Mock(side_effect=cause)
+        with self.assertRaises(ConnectionError) as caught:
+            BudsClient(ADDRESS, socket_factory=factory).probe()
+        self.assertIs(caught.exception.__cause__, cause)
+
+    def test_close_runs_close_despite_shutdown_oserror(self):
+        sock = FakeSocket()
+        sock.shutdown = Mock(side_effect=OSError("shutdown failed"))
+        sock.close = Mock(wraps=sock.close)
+        client = BudsClient(ADDRESS, socket_factory=lambda: sock)
+        client._active = sock
+        client.close()
+        sock.close.assert_called_once_with()
+
+    def test_repeated_close_is_idempotent(self):
+        client = BudsClient(ADDRESS, socket_factory=FakeSocket)
+        client.close()
+        client.close()
+        with self.assertRaises(ConnectionError):
+            client.read()
+
+    def test_set_config_rejects_unknown_id_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(0x99, 0)
+        factory.assert_not_called()
+
+    def test_set_config_rejects_invalid_latency_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(0x2F, 2)
+        factory.assert_not_called()
+
+    def test_set_config_rejects_invalid_equalizer_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(7, 2)
+        factory.assert_not_called()
+
+    def test_valid_equalizer_write_emits_set_config_and_reads_back(self):
+        sock = FakeSocket()
+        result = BudsClient(ADDRESS, socket_factory=lambda: sock).set_config(7, 1)
+        writes = [f for f in sock.sent if f.opcode == SET_CONFIG]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0].data, bytes.fromhex("03 00 07 01"))
+        self.assertEqual(result.equalizer, 1)
+        self.assertEqual(sock.config[7], b"\x01")
+
+    def test_unknown_latency_response_is_protocol_error(self):
+        sock = FakeSocket()
+        sock.config[0x2F] = b"\x02"
+        with self.assertRaisesRegex(ProtocolError, "Unrecognized low-latency state"):
+            BudsClient(ADDRESS, socket_factory=lambda: sock).read()
+        self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+
+    def test_unavailable_latency_response_maps_to_none(self):
+        sock = FakeSocket()
+        sock.config[0x2F] = b"\xff\xff"
+        result = BudsClient(ADDRESS, socket_factory=lambda: sock).read()
+        self.assertIsNone(result.latency)
+
+    def test_session_expired_before_send_times_out_without_sending(self):
+        sock = FakeSocket()
+        session = Session(sock, lambda: 1, clock=iter([0, 10, 20]).__next__)
+        with self.assertRaises(RequestTimeout):
+            session.request(GET_INFO, b"\xff" * 4)
+        self.assertEqual(sock.sent, [])
