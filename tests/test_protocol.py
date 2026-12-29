@@ -4,10 +4,13 @@ from dataclasses import replace
 from custom_components.redmi_buds.mma.model import (
     battery,
     config_value,
+    decode_byte,
     decode_gestures,
     decode_info,
+    decode_serial,
 )
 from custom_components.redmi_buds.mma.protocol import (
+    IncompatibleDevice,
     ProtocolError,
     StreamParser,
     decode_blocks,
@@ -121,3 +124,56 @@ class ProtocolTests(unittest.TestCase):
             decode_gestures(b"\x01\x02")
         with self.assertRaises(ProtocolError):
             config_value(bytes.fromhex("03 00 02 01"), 7)
+
+    def test_decode_info_requires_a_four_byte_product_block(self):
+        product = bytes.fromhex("05 03 27 17 50 9b")
+        self.assertIn(product, INFO)
+        with self.assertRaises(IncompatibleDevice):
+            decode_info(INFO.replace(product, b""))
+        with self.assertRaises(IncompatibleDevice):
+            decode_info(INFO.replace(product, bytes.fromhex("04 03 27 17 50")))
+
+    def test_decode_info_rejects_wrong_battery_block_length(self):
+        # INFO contains block 7 (size 4, three value bytes) followed by
+        # block 13; rebuild it without a duplicate block 7.
+        block7 = bytes.fromhex("04 07 e4 e4 64")
+        index = INFO.index(block7)
+        self.assertEqual(INFO[index + len(block7) :], bytes.fromhex("02 0d 01"))
+        base = INFO[:index] + INFO[index + len(block7) :]
+        for block in (bytes.fromhex("03 07 e4 e4"), bytes.fromhex("05 07 01 02 03 04")):
+            with self.subTest(block=block.hex()):
+                with self.assertRaises(ProtocolError):
+                    decode_info(base + block)
+
+    def test_config_value_rejects_empty_value(self):
+        with self.assertRaises(ProtocolError):
+            config_value(bytes.fromhex("02 00 07"), 7)
+
+    def test_decode_gestures_rejects_duplicate_type(self):
+        with self.assertRaises(ProtocolError):
+            decode_gestures(GESTURES + GESTURES[:3])
+
+    def test_decode_byte_rejects_wrong_length(self):
+        self.assertEqual(decode_byte(b"\x01"), 1)
+        self.assertIsNone(decode_byte(None))
+        for value in (b"", b"\x01\x02"):
+            with self.subTest(value=value):
+                with self.assertRaises(ProtocolError):
+                    decode_byte(value)
+
+    def test_decode_serial_rejects_non_ascii_and_strips_padding(self):
+        self.assertEqual(decode_serial(b"ABC\x00\x00"), "ABC")
+        self.assertIsNone(decode_serial(None))
+        with self.assertRaises(ProtocolError) as ctx:
+            decode_serial(b"\xff")
+        self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
+
+    def test_decode_gestures_none_is_empty(self):
+        self.assertEqual(decode_gestures(None), {})
+
+    def test_label_for_unavailable_and_unknown_values(self):
+        from custom_components.redmi_buds.mma.model import EQ_PROFILES, label_for
+
+        self.assertIsNone(label_for(EQ_PROFILES, None))
+        self.assertEqual(label_for(EQ_PROFILES, 0), "balanced")
+        self.assertEqual(label_for(EQ_PROFILES, 2), "code_02")

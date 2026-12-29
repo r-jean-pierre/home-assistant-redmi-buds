@@ -23,7 +23,7 @@ pas d’événements d’appui utilisables dans les automatisations Home Assista
 
 ## Aperçu
 
-![Redmi Buds 6 Play device page in Home Assistant](docs/images/home-assistant-device.webp)
+![Page de l’appareil Redmi Buds 6 Play dans Home Assistant](docs/images/home-assistant-device.webp)
 
 ## Prérequis
 
@@ -76,7 +76,11 @@ appuyer sur **Actualiser** pour obtenir les valeurs.
 
 ## Mise à jour
 
-Remplacer `/config/custom_components/redmi_buds`, puis redémarrer Home Assistant.
+- **Avec HACS :** mettre à jour **Redmi Buds 6 Play** dans HACS, puis
+  redémarrer Home Assistant.
+- **Installation manuelle :** remplacer `/config/custom_components/redmi_buds`,
+  puis redémarrer Home Assistant.
+
 Il n’est pas nécessaire de supprimer l’intégration ni de la configurer à nouveau.
 
 ## Documentation

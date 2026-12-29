@@ -1,9 +1,11 @@
+import socket
 import threading
+import types
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from custom_components.redmi_buds.mma.client import BudsClient, Session
+from custom_components.redmi_buds.mma.client import BudsClient, Session, rfcomm_socket
 from custom_components.redmi_buds.mma.connection import InvalidAddress, InvalidChannel
 from custom_components.redmi_buds.mma.protocol import (
     GET_CONFIG,
@@ -12,8 +14,10 @@ from custom_components.redmi_buds.mma.protocol import (
     ConnectionError,
     DeviceRejected,
     IncompatibleDevice,
+    ProtocolError,
     RequestTimeout,
     StreamParser,
+    UnsupportedTransport,
     WriteUnconfirmed,
 )
 
@@ -315,3 +319,158 @@ class ClientTests(unittest.TestCase):
             Session(NoResponse(), lambda: 1, clock=lambda: next(ticks)).request(
                 2, b"\xff" * 4
             )
+
+    def test_set_gesture_rejects_unreported_gesture_without_writing(self):
+        sock = FakeSocket()
+        sock.config[2] = b"\x01\x01\x02"
+        with self.assertRaisesRegex(ProtocolError, "Requested gesture is not reported"):
+            self.client(sock).set_gesture(4, 0, 1)
+        self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+        self.assertEqual(sock.config[2], b"\x01\x01\x02")
+        self.assertTrue(sock.closed)
+
+    def test_set_gesture_rejects_unknown_opposite_action_without_writing(self):
+        for side, config in (
+            (0, b"\x01\x01\xff"),
+            (1, b"\x01\xff\x01"),
+            (0, b"\x01\x01\x06"),
+            (1, b"\x01\x06\x01"),
+        ):
+            with self.subTest(side=side, config=config.hex()):
+                sock = FakeSocket()
+                sock.config[2] = config
+                with self.assertRaisesRegex(
+                    ProtocolError, "Cannot safely preserve the opposite-side gesture"
+                ):
+                    self.client(sock).set_gesture(1, side, 2)
+                self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+                self.assertEqual(sock.config[2], config)
+                self.assertTrue(sock.closed)
+
+
+class TransportAndConfigGuardTests(unittest.TestCase):
+    def _patch_platform_socket(self, *, af_bluetooth=True, btproto_rfcomm=True):
+        """Patch only mma.client's socket reference, never the global module."""
+        fake = types.SimpleNamespace(SOCK_STREAM=6, socket=Mock())
+        if af_bluetooth:
+            fake.AF_BLUETOOTH = 31
+        if btproto_rfcomm:
+            fake.BTPROTO_RFCOMM = 3
+        return patch("custom_components.redmi_buds.mma.client.socket", fake), fake
+
+    def test_rfcomm_socket_rejects_missing_af_bluetooth(self):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=False, btproto_rfcomm=True
+        )
+        with patcher:
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+        fake.socket.assert_not_called()
+
+    def test_rfcomm_socket_rejects_missing_btproto_rfcomm(self):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=True, btproto_rfcomm=False
+        )
+        with patcher:
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+        fake.socket.assert_not_called()
+
+    def test_rfcomm_socket_rejects_missing_both_constants(self):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=False, btproto_rfcomm=False
+        )
+        with patcher:
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+        fake.socket.assert_not_called()
+
+    def test_rfcomm_socket_uses_rfcomm_constructor(self):
+        created = Mock()
+        patcher, fake = self._patch_platform_socket()
+        fake.socket.return_value = created
+        with patcher:
+            self.assertIs(rfcomm_socket(), created)
+        fake.socket.assert_called_once_with(31, 6, 3)
+
+    def test_socket_factory_oserror_becomes_chained_connection_error(self):
+        cause = OSError("factory failed")
+        factory = Mock(side_effect=cause)
+        with self.assertRaises(ConnectionError) as caught:
+            BudsClient(ADDRESS, socket_factory=factory).probe()
+        self.assertIs(caught.exception.__cause__, cause)
+
+    def test_close_runs_close_despite_shutdown_oserror(self):
+        sock = FakeSocket()
+        order: list[str] = []
+
+        def failing_shutdown(how):
+            order.append("shutdown")
+            raise OSError("shutdown failed")
+
+        def recording_close():
+            order.append("close")
+            FakeSocket.close(sock)
+
+        sock.shutdown = Mock(side_effect=failing_shutdown)
+        sock.close = Mock(side_effect=recording_close)
+        client = BudsClient(ADDRESS, socket_factory=lambda: sock)
+        client._active = sock
+        client.close()
+        sock.shutdown.assert_called_once_with(socket.SHUT_RDWR)
+        sock.close.assert_called_once_with()
+        self.assertEqual(order, ["shutdown", "close"])
+
+    def test_repeated_close_is_idempotent(self):
+        client = BudsClient(ADDRESS, socket_factory=FakeSocket)
+        client.close()
+        client.close()
+        with self.assertRaises(ConnectionError):
+            client.read()
+
+    def test_set_config_rejects_unknown_id_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(0x99, 0)
+        factory.assert_not_called()
+
+    def test_set_config_rejects_invalid_latency_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(0x2F, 2)
+        factory.assert_not_called()
+
+    def test_set_config_rejects_invalid_equalizer_before_socket_creation(self):
+        factory = Mock()
+        with self.assertRaises(ValueError):
+            BudsClient(ADDRESS, socket_factory=factory).set_config(7, 2)
+        factory.assert_not_called()
+
+    def test_valid_equalizer_write_emits_set_config_and_reads_back(self):
+        sock = FakeSocket()
+        result = BudsClient(ADDRESS, socket_factory=lambda: sock).set_config(7, 1)
+        writes = [f for f in sock.sent if f.opcode == SET_CONFIG]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0].data, bytes.fromhex("03 00 07 01"))
+        self.assertEqual(result.equalizer, 1)
+        self.assertEqual(sock.config[7], b"\x01")
+
+    def test_unknown_latency_response_is_protocol_error(self):
+        sock = FakeSocket()
+        sock.config[0x2F] = b"\x02"
+        with self.assertRaisesRegex(ProtocolError, "Unrecognized low-latency state"):
+            BudsClient(ADDRESS, socket_factory=lambda: sock).read()
+        self.assertFalse(any(f.opcode == SET_CONFIG for f in sock.sent))
+
+    def test_unavailable_latency_response_maps_to_none(self):
+        sock = FakeSocket()
+        sock.config[0x2F] = b"\xff\xff"
+        result = BudsClient(ADDRESS, socket_factory=lambda: sock).read()
+        self.assertIsNone(result.latency)
+
+    def test_session_expired_before_send_times_out_without_sending(self):
+        sock = FakeSocket()
+        session = Session(sock, lambda: 1, clock=iter([0, 10, 20]).__next__)
+        with self.assertRaises(RequestTimeout):
+            session.request(GET_INFO, b"\xff" * 4)
+        self.assertEqual(sock.sent, [])

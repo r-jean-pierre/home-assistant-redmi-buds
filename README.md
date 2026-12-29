@@ -74,7 +74,11 @@ interval that suits your usage. After restarting in manual mode, press
 
 ## Updating
 
-Replace `/config/custom_components/redmi_buds` and restart Home Assistant.
+- **With HACS:** Update **Redmi Buds 6 Play** in HACS, then restart Home
+  Assistant.
+- **Manual installation:** Replace `/config/custom_components/redmi_buds`,
+  then restart Home Assistant.
+
 Keep the existing integration entry; no new setup is required.
 
 ## Documentation
