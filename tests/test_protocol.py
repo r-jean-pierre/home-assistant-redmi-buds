@@ -167,3 +167,13 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ProtocolError) as ctx:
             decode_serial(b"\xff")
         self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
+
+    def test_decode_gestures_none_is_empty(self):
+        self.assertEqual(decode_gestures(None), {})
+
+    def test_label_for_unavailable_and_unknown_values(self):
+        from custom_components.redmi_buds.mma.model import EQ_PROFILES, label_for
+
+        self.assertIsNone(label_for(EQ_PROFILES, None))
+        self.assertEqual(label_for(EQ_PROFILES, 0), "balanced")
+        self.assertEqual(label_for(EQ_PROFILES, 2), "code_02")

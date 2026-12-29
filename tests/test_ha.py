@@ -919,3 +919,20 @@ async def test_bluez_discovery_success_logs_nothing(caplog):
     ):
         assert (await async_list_paired_devices())[0].address == ADDRESS
     assert [r for r in caplog.records if r.name == logger_name] == []
+
+
+async def test_switch_turn_on_writes_latency_one_and_publishes_on(
+    hass, client, snapshot
+):
+    entry = await setup(hass, client)
+    client.read.return_value = replace(snapshot, latency=False)
+    await entry.runtime_data.async_refresh()
+    switch = eid(hass, "switch", "low_latency")
+    assert hass.states.get(switch).state == "off"
+    client.set_config.return_value = replace(snapshot, latency=True)
+    client.set_config.reset_mock()
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": switch}, blocking=True
+    )
+    client.set_config.assert_called_once_with(0x2F, 1)
+    assert hass.states.get(switch).state == "on"
