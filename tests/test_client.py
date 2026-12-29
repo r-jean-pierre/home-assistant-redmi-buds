@@ -1,6 +1,6 @@
-import contextlib
 import socket
 import threading
+import types
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
@@ -349,38 +349,49 @@ class ClientTests(unittest.TestCase):
 
 
 class TransportAndConfigGuardTests(unittest.TestCase):
-    @contextlib.contextmanager
-    def without_bluetooth(self, *fields):
-        saved = {}
-        for field in fields:
-            if hasattr(socket, field):
-                saved[field] = getattr(socket, field)
-                delattr(socket, field)
-        try:
-            yield
-        finally:
-            for field, value in saved.items():
-                setattr(socket, field, value)
+    def _patch_platform_socket(self, *, af_bluetooth=True, btproto_rfcomm=True):
+        """Patch only mma.client's socket reference, never the global module."""
+        fake = types.SimpleNamespace(SOCK_STREAM=6, socket=Mock())
+        if af_bluetooth:
+            fake.AF_BLUETOOTH = 31
+        if btproto_rfcomm:
+            fake.BTPROTO_RFCOMM = 3
+        return patch("custom_components.redmi_buds.mma.client.socket", fake), fake
 
     def test_rfcomm_socket_rejects_missing_af_bluetooth(self):
-        with self.without_bluetooth("AF_BLUETOOTH"):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=False, btproto_rfcomm=True
+        )
+        with patcher:
             with self.assertRaises(UnsupportedTransport):
                 rfcomm_socket()
+        fake.socket.assert_not_called()
 
     def test_rfcomm_socket_rejects_missing_btproto_rfcomm(self):
-        with self.without_bluetooth("BTPROTO_RFCOMM"):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=True, btproto_rfcomm=False
+        )
+        with patcher:
             with self.assertRaises(UnsupportedTransport):
                 rfcomm_socket()
+        fake.socket.assert_not_called()
+
+    def test_rfcomm_socket_rejects_missing_both_constants(self):
+        patcher, fake = self._patch_platform_socket(
+            af_bluetooth=False, btproto_rfcomm=False
+        )
+        with patcher:
+            with self.assertRaises(UnsupportedTransport):
+                rfcomm_socket()
+        fake.socket.assert_not_called()
 
     def test_rfcomm_socket_uses_rfcomm_constructor(self):
         created = Mock()
-        with (
-            patch.object(socket, "AF_BLUETOOTH", 31, create=True),
-            patch.object(socket, "BTPROTO_RFCOMM", 3, create=True),
-            patch.object(socket, "socket", return_value=created) as factory,
-        ):
+        patcher, fake = self._patch_platform_socket()
+        fake.socket.return_value = created
+        with patcher:
             self.assertIs(rfcomm_socket(), created)
-        factory.assert_called_once_with(31, socket.SOCK_STREAM, 3)
+        fake.socket.assert_called_once_with(31, 6, 3)
 
     def test_socket_factory_oserror_becomes_chained_connection_error(self):
         cause = OSError("factory failed")
@@ -391,12 +402,24 @@ class TransportAndConfigGuardTests(unittest.TestCase):
 
     def test_close_runs_close_despite_shutdown_oserror(self):
         sock = FakeSocket()
-        sock.shutdown = Mock(side_effect=OSError("shutdown failed"))
-        sock.close = Mock(wraps=sock.close)
+        order: list[str] = []
+
+        def failing_shutdown(how):
+            order.append("shutdown")
+            raise OSError("shutdown failed")
+
+        def recording_close():
+            order.append("close")
+            FakeSocket.close(sock)
+
+        sock.shutdown = Mock(side_effect=failing_shutdown)
+        sock.close = Mock(side_effect=recording_close)
         client = BudsClient(ADDRESS, socket_factory=lambda: sock)
         client._active = sock
         client.close()
+        sock.shutdown.assert_called_once_with(socket.SHUT_RDWR)
         sock.close.assert_called_once_with()
+        self.assertEqual(order, ["shutdown", "close"])
 
     def test_repeated_close_is_idempotent(self):
         client = BudsClient(ADDRESS, socket_factory=FakeSocket)
