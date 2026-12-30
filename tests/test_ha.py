@@ -128,7 +128,7 @@ async def test_offline_refresh_preserves_timestamp_marks_states_unavailable(
 async def test_refresh_button_retry_after_failure_runs_immediately(
     hass, client, snapshot
 ):
-    """Desired behavior; this currently fails because the second request is debounced."""
+    """An immediate retry reads the device again and publishes the new state."""
     entry = await setup(hass, client)
     client.read.side_effect = [ConnectionError("offline"), snapshot]
     refresh = {"entity_id": eid(hass, "button", "refresh")}
@@ -150,7 +150,7 @@ async def test_refresh_button_retry_after_failure_runs_immediately(
 async def test_refresh_button_after_success_reports_immediate_failure(
     hass, client, snapshot
 ):
-    """Desired behavior; the current code returns the previous success."""
+    """A repeated press reports the result of its own refresh."""
     entry = await setup(hass, client)
     client.read.side_effect = [snapshot, ConnectionError("offline")]
     refresh = {"entity_id": eid(hass, "button", "refresh")}
@@ -183,7 +183,7 @@ async def test_refresh_button_retries_after_cooldown_expires(hass, client, snaps
 
 
 async def test_refresh_after_write_unconfirmed_runs_immediately(hass, client, snapshot):
-    """Desired behavior; the current debouncer leaves the error state stale."""
+    """A refresh after an uncertain write reads state without repeating the write."""
     entry = await setup(hass, client)
     coordinator = entry.runtime_data
     refresh = {"entity_id": eid(hass, "button", "refresh")}
