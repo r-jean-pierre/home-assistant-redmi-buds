@@ -22,7 +22,7 @@ class RefreshButton(BudsEntity, ButtonEntity):
         return not self.coordinator.stopped
 
     async def async_press(self) -> None:
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh()
         if not self.coordinator.last_update_success:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="refresh_failed"

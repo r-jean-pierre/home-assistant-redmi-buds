@@ -125,6 +125,102 @@ async def test_offline_refresh_preserves_timestamp_marks_states_unavailable(
     assert hass.states.get(eid(hass, "button", "refresh")).state != "unavailable"
 
 
+async def test_refresh_button_retry_after_failure_runs_immediately(
+    hass, client, snapshot
+):
+    """An immediate retry reads the device again and publishes the new state."""
+    entry = await setup(hass, client)
+    client.read.side_effect = [ConnectionError("offline"), snapshot]
+    refresh = {"entity_id": eid(hass, "button", "refresh")}
+
+    with pytest.raises(HomeAssistantError) as first_error:
+        await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert first_error.value.translation_key == "refresh_failed"
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert client.read.call_count == 2
+    assert entry.runtime_data.last_update_success
+    assert hass.states.get(eid(hass, "sensor", "battery_left")).state == "100"
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert client.read.call_count == 2
+
+
+async def test_refresh_button_after_success_reports_immediate_failure(
+    hass, client, snapshot
+):
+    """A repeated press reports the result of its own refresh."""
+    entry = await setup(hass, client)
+    client.read.side_effect = [snapshot, ConnectionError("offline")]
+    refresh = {"entity_id": eid(hass, "button", "refresh")}
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert entry.runtime_data.last_update_success
+
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert error.value.translation_key == "refresh_failed"
+    assert client.read.call_count == 2
+    assert hass.states.get(eid(hass, "sensor", "battery_left")).state == "unavailable"
+
+
+async def test_refresh_button_retries_after_cooldown_expires(hass, client, snapshot):
+    entry = await setup(hass, client)
+    client.read.side_effect = [snapshot, snapshot]
+    refresh = {"entity_id": eid(hass, "button", "refresh")}
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert client.read.call_count == 1
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert client.read.call_count == 1
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert client.read.call_count == 2
+    assert entry.runtime_data.last_update_success
+
+
+async def test_refresh_after_write_unconfirmed_runs_immediately(hass, client, snapshot):
+    """A refresh after an uncertain write reads state without repeating the write."""
+    entry = await setup(hass, client)
+    coordinator = entry.runtime_data
+    refresh = {"entity_id": eid(hass, "button", "refresh")}
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    client.set_config.side_effect = WriteUnconfirmed("write acknowledgement lost")
+
+    with pytest.raises(HomeAssistantError) as write_error:
+        await coordinator.async_write("set_config", 0x2F, 0)
+    assert write_error.value.translation_key == "write_unconfirmed"
+    assert client.set_config.call_count == 1
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert client.read.call_count == 2
+    assert client.set_config.call_count == 1
+    assert coordinator.last_update_success
+    assert hass.states.get(eid(hass, "sensor", "battery_left")).state == "100"
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert client.read.call_count == 2
+
+
+async def test_manual_refresh_does_not_poll_after_debouncer_cooldown(
+    hass, client, snapshot
+):
+    entry = await setup(hass, client)
+    refresh = {"entity_id": eid(hass, "button", "refresh")}
+
+    await hass.services.async_call("button", "press", refresh, blocking=True)
+    assert client.read.call_count == 1
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert client.read.call_count == 1
+    assert entry.runtime_data.update_interval is None
+
+
 async def test_all_tap_menus_and_new_actions_through_ha_services(hass, client):
     entry = await setup(hass, client)
     await entry.runtime_data.async_refresh()
