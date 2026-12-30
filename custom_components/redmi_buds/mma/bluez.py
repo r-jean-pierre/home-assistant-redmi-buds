@@ -63,11 +63,14 @@ async def async_list_paired_devices() -> list[PairedDevice]:
         # The upstream helper unpacks D-Bus variants and closes its own bus.
         async with asyncio.timeout(5):
             objects = await get_dbus_managed_objects()
+            if not isinstance(objects, dict):
+                raise TypeError("Unexpected BlueZ managed objects response")
     except (
         ImportError,
         OSError,
         TimeoutError,
         EOFError,
+        IndexError,
         TypeError,
         AttributeError,
     ) as err:

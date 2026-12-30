@@ -968,10 +968,55 @@ async def test_bluez_reader_uses_managed_objects_and_handles_failure(fails):
 
 
 @pytest.mark.parametrize(
+    "objects", [None, [], ["SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"]]
+)
+async def test_bluez_malformed_managed_objects_are_unavailable(objects, caplog):
+    from custom_components.redmi_buds.mma.bluez import async_list_paired_devices
+
+    logger_name = "custom_components.redmi_buds.mma.bluez"
+    getter = AsyncMock(return_value=objects)
+    with (
+        patch("bluetooth_adapters.dbus.get_dbus_managed_objects", getter),
+        caplog.at_level(logging.DEBUG, logger=logger_name),
+    ):
+        with pytest.raises(DiscoveryUnavailable) as exc_info:
+            await async_list_paired_devices()
+
+    assert isinstance(exc_info.value.__cause__, TypeError)
+    getter.assert_awaited_once()
+    records = [r for r in caplog.records if r.name == logger_name]
+    assert len(records) == 1
+    assert records[0].getMessage() == "Paired-device discovery failed: TypeError"
+    assert "SENTINEL-RAW-ERROR" not in caplog.text
+
+
+async def test_bluez_empty_managed_objects_are_valid():
+    from custom_components.redmi_buds.mma.bluez import async_list_paired_devices
+
+    getter = AsyncMock(return_value={})
+    with patch("bluetooth_adapters.dbus.get_dbus_managed_objects", getter):
+        assert await async_list_paired_devices() == []
+    getter.assert_awaited_once()
+
+
+async def test_bluez_reader_propagates_cancellation():
+    from custom_components.redmi_buds.mma.bluez import async_list_paired_devices
+
+    getter = AsyncMock(side_effect=asyncio.CancelledError)
+    with (
+        patch("bluetooth_adapters.dbus.get_dbus_managed_objects", getter),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await async_list_paired_devices()
+    getter.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
     "error",
     [
         TimeoutError("SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"),
         PermissionError("SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"),
+        IndexError("SENTINEL-RAW-ERROR AA:BB:CC:DD:EE:99"),
     ],
 )
 async def test_bluez_discovery_failure_logs_only_exception_type(error, caplog):
