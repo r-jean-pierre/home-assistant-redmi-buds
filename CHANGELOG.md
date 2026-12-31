@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.6 — 2026-12-30
+
+- Fix immediate retries from the Refresh button so they report the result of
+  the new Bluetooth read.
+- Keep manual setup available when Bluetooth discovery returns a malformed
+  response, and log discovery failure types without exposing raw details.
+- Clarify HACS and manual update instructions.
+- Document the observed low-latency behavior after closing the charging case.
+- Expand regression tests for Bluetooth transport, protocol decoding and
+  Home Assistant behavior.
+
 ## 0.1.5 — 2026-12-24
 
 - Correct the Refresh button icon and device classification in Home Assistant.
